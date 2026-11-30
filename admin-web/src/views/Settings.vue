@@ -1,5 +1,33 @@
 <template>
   <div>
+    <el-card shadow="never" class="system-card">
+      <div class="sys-row">
+        <div class="sys-info">
+          <div class="sys-title">自动派单</div>
+          <div class="sys-tip">建单后按技能匹配 + 维修工当前负载最低自动指派；没有匹配技能时保持待派单，转人工。</div>
+        </div>
+        <el-switch v-model="system.dispatchAutoEnabled" @change="saveSystem" />
+      </div>
+      <el-divider />
+      <div class="sys-row">
+        <div class="sys-info">
+          <div class="sys-title">AI 智能分类</div>
+          <div class="sys-tip" v-if="system.aiConfigured">
+            已配置：{{ system.aiModel }}。业主未填分类/问题类型时由 AI 补全，失败自动回退人工派单。
+          </div>
+          <div class="sys-tip warning" v-else>
+            未配置 DeepSeek API Key（DEEPSEEK_API_KEY），AI 分类暂不可用；自动派单规则不受影响。
+          </div>
+        </div>
+        <el-switch
+          v-model="system.aiEnabled"
+          :disabled="!system.aiConfigured"
+          @change="saveSystem"
+        />
+      </div>
+      <div class="qr-tip">二维码报修入口：{{ system.qrBaseUrl }}（由 QR_BASE_URL 配置，部署时改为公网地址）</div>
+    </el-card>
+
     <el-card shadow="never">
       <el-tabs v-model="activeType" @tab-change="load">
         <el-tab-pane v-for="t in TYPES" :key="t.value" :label="t.label" :name="t.value" />
@@ -44,9 +72,10 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createDictItem, getAdminDict, updateDictItem, type DictType } from '../api/dict'
+import { getSystemSettings, updateSystemSettings } from '../api/settings'
 
 const TYPES: { value: DictType; label: string }[] = [
   { value: 'BUILDING', label: '楼栋' },
@@ -61,6 +90,14 @@ const loading = ref(false)
 const saving = ref(false)
 const newValue = ref('')
 
+const system = reactive({
+  dispatchAutoEnabled: true,
+  aiEnabled: true,
+  aiConfigured: false,
+  aiModel: '',
+  qrBaseUrl: ''
+})
+
 const currentLabel = computed(() => TYPES.find((t) => t.value === activeType.value)?.label || '')
 
 function placeholderOf(type: DictType) {
@@ -71,6 +108,24 @@ function placeholderOf(type: DictType) {
     PROBLEM_TYPE: '渗水'
   }
   return map[type]
+}
+
+async function loadSystem() {
+  const res: any = await getSystemSettings()
+  Object.assign(system, res.data)
+}
+
+async function saveSystem() {
+  try {
+    const res: any = await updateSystemSettings({
+      dispatchAutoEnabled: system.dispatchAutoEnabled,
+      aiEnabled: system.aiEnabled
+    })
+    Object.assign(system, res.data)
+    ElMessage.success('设置已保存')
+  } catch {
+    await loadSystem()
+  }
 }
 
 async function load() {
@@ -119,10 +174,52 @@ async function onRename(row: any) {
   await load()
 }
 
-onMounted(load)
+onMounted(async () => {
+  await Promise.all([load(), loadSystem()])
+})
 </script>
 
 <style scoped>
+.system-card {
+  margin-bottom: 12px;
+}
+
+.sys-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.sys-info {
+  flex: 1;
+}
+
+.sys-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.sys-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.5;
+}
+
+.sys-tip.warning {
+  color: #e6a23c;
+}
+
+.qr-tip {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #ebeef5;
+  font-size: 12px;
+  color: #c0c4cc;
+}
+
 .toolbar {
   display: flex;
   align-items: center;

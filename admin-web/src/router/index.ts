@@ -18,7 +18,8 @@ const router = createRouter({
         { path: 'tickets', name: 'tickets', component: () => import('../views/TicketList.vue') },
         { path: 'reviews', name: 'reviews', component: () => import('../views/Reviews.vue') },
         { path: 'users', name: 'users', component: () => import('../views/Users.vue') },
-        { path: 'settings', name: 'settings', component: () => import('../views/Settings.vue') }
+        { path: 'settings', name: 'settings', component: () => import('../views/Settings.vue') },
+        { path: 'qrcodes', name: 'qrcodes', component: () => import('../views/QrCodes.vue') }
       ]
     }
   ]

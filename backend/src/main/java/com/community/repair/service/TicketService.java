@@ -58,6 +58,7 @@ public class TicketService {
     private final NotificationService notificationService;
     private final ReviewService reviewService;
     private final SmsService smsService;
+    private final AssignmentService assignmentService;
 
     // ---------------------------------------------------------------- 建单
 
@@ -198,37 +199,16 @@ public class TicketService {
     @Transactional
     public Ticket assign(Long id, AssignTicketRequest request, LoginUser me) {
         assertStaff(me, "只有客服或社区工作人员可以派单");
+        return assignmentService.assign(id, request.getWorkerId(), request.getRemark(), me);
+    }
+
+    /** 管理端手动触发一次规则自动派单（不调用 AI） */
+    @Transactional
+    public TicketDetailResponse autoAssign(Long id, LoginUser me) {
+        assertStaff(me, "只有客服或社区工作人员可以自动派单");
         Ticket ticket = requireTicket(id);
-        if (ticket.getStatus().isTerminal()) {
-            throw new BusinessException("工单已" + ticket.getStatus().getLabel() + "，无法派单");
-        }
-        User worker = userMapper.selectById(request.getWorkerId());
-        if (worker == null || !Role.WORKER.name().equals(worker.getRole())) {
-            throw new BusinessException("指定的用户不是维修工");
-        }
-
-        TicketStatus from = ticket.getStatus();
-        boolean reassign = ticket.getAssignedWorkerId() != null;
-        if (from == TicketStatus.ACCEPTED) {
-            // 已接单后转派：回到待接单，由新维修工重新接单
-            stateMachine.assertCanTransit(from, TicketStatus.PENDING);
-            ticket.setStatus(TicketStatus.PENDING);
-            ticket.setAcceptedAt(null);
-        }
-        ticket.setAssignedWorkerId(worker.getId());
-        ticketMapper.updateById(ticket);
-
-        String remark = StringUtils.hasText(request.getRemark())
-                ? request.getRemark()
-                : ("指派给 " + displayName(worker));
-        writeLog(ticket.getId(), reassign ? TicketAction.REASSIGN : TicketAction.ASSIGN,
-                from, ticket.getStatus(), me.getId(), remark);
-        notificationService.notifyUser(worker.getId(), ticket.getId(), NotificationType.ASSIGNED,
-                "有新工单派给你", ticket.getTicketNo() + " " + locationText(ticket) + "，请尽快接单");
-        notifyOwner(ticket, NotificationType.ASSIGNED, "已安排维修工",
-                "维修工 " + displayName(worker) + " 已收到您的工单，请留意处理进度", me.getId());
-        smsService.send(worker.getPhone(), "【物业工单通】新维修工单 " + ticket.getTicketNo() + "，请登录接单。");
-        return ticket;
+        assignmentService.autoAssign(ticket.getId(), ticket.getCategory());
+        return detail(id, me);
     }
 
     @Transactional
@@ -492,10 +472,6 @@ public class TicketService {
         } else if (Role.WORKER.name().equals(me.getRole())) {
             wrapper.eq(Ticket::getAssignedWorkerId, me.getId());
         }
-    }
-
-    private String displayName(User user) {
-        return StringUtils.hasText(user.getRealName()) ? user.getRealName() : user.getUsername();
     }
 
     private String operatorName(LoginUser me) {

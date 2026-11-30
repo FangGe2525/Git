@@ -7,6 +7,7 @@
         <el-menu-item index="/reviews">评价与回访</el-menu-item>
         <el-menu-item index="/users">账号管理</el-menu-item>
         <el-menu-item index="/settings">基础配置</el-menu-item>
+        <el-menu-item index="/qrcodes">点位二维码</el-menu-item>
       </el-menu>
     </el-aside>
 

@@ -11,6 +11,7 @@ import com.community.repair.dto.RemarkRequest;
 import com.community.repair.dto.TicketDetailResponse;
 import com.community.repair.dto.TicketQuery;
 import com.community.repair.entity.Ticket;
+import com.community.repair.service.TicketAiService;
 import com.community.repair.service.TicketService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class TicketController {
 
     private final TicketService ticketService;
+    private final TicketAiService ticketAiService;
 
     @Value("${app.ticket.auto-confirm-hours:72}")
     private long autoConfirmHours;
@@ -38,7 +40,10 @@ public class TicketController {
     /** 建单：业主扫码报修，或客服代报修 */
     @PostMapping
     public ApiResponse<Ticket> create(@Valid @RequestBody CreateTicketRequest request) {
-        return ApiResponse.ok(ticketService.create(request, SecurityUtils.current()));
+        Ticket ticket = ticketService.create(request, SecurityUtils.current());
+        // 异步：AI 分类 + 自动派单；失败自动回退人工，不阻塞提交
+        ticketAiService.processAsync(ticket.getId());
+        return ApiResponse.ok(ticket);
     }
 
     /** 工单列表，按角色自动限定可见范围 */
@@ -103,6 +108,21 @@ public class TicketController {
     public ApiResponse<Void> urge(@PathVariable Long id) {
         ticketService.urge(id, SecurityUtils.current());
         return ApiResponse.ok();
+    }
+
+    /** 手动触发规则自动派单 */
+    @PostMapping("/{id}/auto-assign")
+    @PreAuthorize("hasAnyRole('CS','COMMUNITY')")
+    public ApiResponse<TicketDetailResponse> autoAssign(@PathVariable Long id) {
+        return ApiResponse.ok(ticketService.autoAssign(id, SecurityUtils.current()));
+    }
+
+    /** 手动触发一次 AI 分类（即使 AI 开关关闭也强制调用），随后尝试自动派单 */
+    @PostMapping("/{id}/ai-classify")
+    @PreAuthorize("hasAnyRole('CS','COMMUNITY')")
+    public ApiResponse<TicketDetailResponse> aiClassify(@PathVariable Long id) {
+        ticketAiService.processNow(id);
+        return ApiResponse.ok(ticketService.detail(id, SecurityUtils.current()));
     }
 
     /** 手动触发「待确认超时自动归档」，返回处理条数；定时任务之外给管理端留一个运维入口 */

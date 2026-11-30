@@ -27,3 +27,7 @@ INSERT IGNORE INTO `dict_items` (`type`, `value`, `sort_no`) VALUES
 ('PROBLEM_TYPE', '漏水', 1), ('PROBLEM_TYPE', '断电', 2), ('PROBLEM_TYPE', '堵塞', 3),
 ('PROBLEM_TYPE', '门窗损坏', 4), ('PROBLEM_TYPE', '电梯故障', 5), ('PROBLEM_TYPE', '照明', 6),
 ('PROBLEM_TYPE', '其他', 99);
+
+INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`) VALUES
+('dispatch.autoEnabled', 'true'),
+('ai.enabled', 'true');

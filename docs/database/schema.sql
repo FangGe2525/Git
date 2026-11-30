@@ -57,6 +57,16 @@ CREATE TABLE IF NOT EXISTS `dict_items` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用字典';
 
 -- ------------------------------------------------------------
+-- 运行时可改的系统开关（自动派单、AI 分类）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `system_settings` (
+    `setting_key`   VARCHAR(64)  NOT NULL,
+    `setting_value` VARCHAR(500) NOT NULL,
+    `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (`setting_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='运行时可改的系统开关';
+
+-- ------------------------------------------------------------
 -- 工单表
 -- 流程状态 status：PENDING → ACCEPTED → REPAIRING → VERIFYING → COMPLETED
 --                  任意非终态可 → CANCELED

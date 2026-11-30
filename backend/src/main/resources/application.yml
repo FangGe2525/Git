@@ -46,6 +46,16 @@ app:
     # 待确认超过 N 小时自动归档
     auto-confirm-hours: ${AUTO_CONFIRM_HOURS:72}
     auto-confirm-enabled: ${AUTO_CONFIRM_ENABLED:true}
+  ai:
+    # 没有 API Key 时自动视为未启用，不会发起请求
+    enabled: ${AI_ENABLED:true}
+    api-key: ${DEEPSEEK_API_KEY:}
+    base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+    model: ${DEEPSEEK_MODEL:deepseek-chat}
+    timeout-seconds: ${AI_TIMEOUT_SECONDS:20}
+  qr:
+    # 二维码里写入的报修入口地址，部署时改成公网域名
+    base-url: ${QR_BASE_URL:http://127.0.0.1:5180}
 
 logging:
   level:

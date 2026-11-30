@@ -133,11 +133,13 @@ npm run dev
 | P4 | 管理后台：工单中心（列表、筛选、详情、时间线、派单） | ✅ |
 | P5 | 评价与回访 | ✅ |
 | P6 | 消息推送：站内通知 + SSE + 短信兜底 | ✅ |
-| P7 | 自动派单规则 + 工作台看板 | ⬜ |
+| P7 | 自动派单规则 + DeepSeek 智能分类 | ✅ |
+| P7b | 客服工作台看板 | ⬜ |
 | P8 | 统计看板（报修量、超时率、响应/完工时长、评价分布） | ⬜ |
 | P9 | 账号与基础配置：员工/业主账号、手机号登录、楼栋/工种字典 | ✅ |
-| P10 | 收费（简版）、二维码批量生成、值班表、消息模板 | ⬜ |
-| P11 | 部署（Nginx + HTTPS） | ⬜ |
+| P10 | 二维码批量生成（按房号 / 自定义点位，ZIP 导出） | ✅ |
+| P11 | 收费（简版）、值班表、消息模板 | ⬜ |
+| P12 | 部署（Nginx + HTTPS） | ⬜ |
 
 ## 设计要点
 
@@ -175,6 +177,38 @@ mysql -uroot -p community_repair < docs/database/migrations/20261130_p5_p6.sql
 ```bash
 mysql -uroot -p community_repair < docs/database/migrations/20261130_accounts_dict.sql
 ```
+
+## 自动派单与 AI 智能分类
+
+建单后的处理流水线（异步，不阻塞业主提交）：
+
+1. 读取字典中的工种/问题类型与在岗维修工技能，调用 DeepSeek 输出结构化 JSON；
+2. AI 只补全**为空**的分类/问题类型，优先级只升不降；任何超时、非 2xx、JSON 异常都回退人工；
+3. 规则派单：按技能匹配（含“水电/水工”别名归一），在匹配的维修工里选**当前在手工单最少**的一位；
+4. 没有匹配技能时保持待派单，客服手工会收到新工单通知。
+
+- 开关：「基础配置」页可切换自动派单、AI 分类；不配置 `DEEPSEEK_API_KEY` 时 AI 自动停用，规则派单照常。
+- 手动入口：工单详情里可「智能分类」「自动派单」，便于补跑或人工触发。
+- 时间线会记录 `智能分类` 与 `自动派单`（操作人显示“系统”），便于追溯。
+
+```bash
+# .env
+DEEPSEEK_API_KEY=sk-...
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-chat
+```
+
+已有数据库升级（新增 system_settings 开关表）：
+
+```bash
+mysql -uroot -p community_repair < docs/database/migrations/20261130_settings_auto_ai.sql
+```
+
+## 二维码批量生成
+
+- 管理端「点位二维码」支持两种方式：按楼栋/单元/房号批量（支持 `1201-1206` 区间），或自定义点位；
+- 生成内容为 `QR_BASE_URL/m/report?point=<点位码>`，下载 ZIP 内含 PNG 与 `index.csv`，可直接打印张贴；
+- 单次最多 300 个，可先预览首个二维码再批量下载。
 
 ## 文档
 

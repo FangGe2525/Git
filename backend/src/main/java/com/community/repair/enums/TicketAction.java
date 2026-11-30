@@ -16,7 +16,9 @@ public enum TicketAction {
     URGE("催办"),
     REVIEW("提交评价"),
     FOLLOW_UP("客服回访"),
-    AUTO_CONFIRM("超时自动确认");
+    AUTO_CONFIRM("超时自动确认"),
+    AUTO_ASSIGN("自动派单"),
+    AI_CLASSIFY("智能分类");
 
     private final String label;
 

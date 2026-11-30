@@ -199,6 +199,20 @@
 
       <template #footer>
         <div class="footer-actions">
+          <el-button
+            v-if="detail && detail.ticket.status === 'PENDING'"
+            :loading="aiActing"
+            @click="onAiClassify"
+          >
+            智能分类
+          </el-button>
+          <el-button
+            v-if="detail && detail.ticket.status === 'PENDING'"
+            :loading="autoActing"
+            @click="onAutoAssign"
+          >
+            自动派单
+          </el-button>
           <el-button v-if="detail && !isTerminal(detail.ticket)" @click="openAssign(detail.ticket)">
             派单 / 转派
           </el-button>
@@ -268,6 +282,7 @@ import {
   urgeTicket
 } from '../api/ticket'
 import { followUpReview } from '../api/review'
+import { aiClassifyTicket, autoAssignTicket } from '../api/ai'
 import { getDict } from '../api/dict'
 import {
   PRIORITY_LABEL,
@@ -314,6 +329,8 @@ const assignWorkerId = ref<number | undefined>(undefined)
 const assignRemark = ref('')
 const assignTargetId = ref<number | null>(null)
 const acting = ref(false)
+const aiActing = ref(false)
+const autoActing = ref(false)
 
 function isTerminal(row: any) {
   return row?.status === 'COMPLETED' || row?.status === 'CANCELED'
@@ -411,6 +428,36 @@ async function onConfirm() {
   ElMessage.success('已确认完工')
   await load()
   await refreshDetail()
+}
+
+async function onAiClassify() {
+  aiActing.value = true
+  try {
+    const res: any = await aiClassifyTicket(detail.value.ticket.id)
+    detail.value = res.data
+    ElMessage.success(
+      res.data.ticket.assignedWorkerId ? '已智能分类并自动派单' : '已完成智能分类，等待派单'
+    )
+    await load()
+  } finally {
+    aiActing.value = false
+  }
+}
+
+async function onAutoAssign() {
+  autoActing.value = true
+  try {
+    const res: any = await autoAssignTicket(detail.value.ticket.id)
+    detail.value = res.data
+    if (res.data.ticket.assignedWorkerId) {
+      ElMessage.success('已按规则自动派单')
+    } else {
+      ElMessage.warning('没有匹配技能的在岗维修工，请手动派单')
+    }
+    await load()
+  } finally {
+    autoActing.value = false
+  }
 }
 
 async function onCancel() {
