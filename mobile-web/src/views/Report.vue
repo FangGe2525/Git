@@ -84,12 +84,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast, showSuccessToast } from 'vant'
 import { createTicket, uploadFile } from '../api/ticket'
+import { getDict } from '../api/dict'
 import { compressImage } from '../utils/image'
-import { CATEGORIES, PROBLEM_TYPES } from '../utils/status'
 import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
@@ -109,15 +109,24 @@ const fileList = ref<any[]>([])
 const submitting = ref(false)
 const showCategory = ref(false)
 const showProblem = ref(false)
+const categoryOptions = ref<string[]>([])
+const problemOptions = ref<string[]>([])
 
-const categoryColumns = CATEGORIES.map((name) => ({ text: name, value: name }))
-const problemColumns = PROBLEM_TYPES.map((name) => ({ text: name, value: name }))
+const categoryColumns = computed(() => categoryOptions.value.map((name) => ({ text: name, value: name })))
+const problemColumns = computed(() => problemOptions.value.map((name) => ({ text: name, value: name })))
 
-onMounted(() => {
+onMounted(async () => {
   if (!auth.isOwner) {
     showToast('仅业主可在此报修，客服请用管理后台代报')
     router.replace('/tickets')
     return
+  }
+  try {
+    const [c, p] = await Promise.all([getDict('CATEGORY'), getDict('PROBLEM_TYPE')])
+    categoryOptions.value = (c.data || []).map((item: any) => item.value)
+    problemOptions.value = (p.data || []).map((item: any) => item.value)
+  } catch {
+    // 字典加载失败时仍可提交，分类由后台判读
   }
   const queryPoint = String(route.query.point || '')
   if (queryPoint) {

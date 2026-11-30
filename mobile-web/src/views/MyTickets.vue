@@ -14,6 +14,7 @@
         <div class="name">{{ auth.user?.realName || auth.user?.username }}</div>
         <div class="role">{{ roleLabel }}</div>
       </div>
+      <span class="logout" @click="showPwd = true">修改密码</span>
       <span class="logout" @click="onLogout">退出</span>
     </div>
 
@@ -46,6 +47,18 @@
     <div v-if="auth.isOwner" class="fab">
       <van-button type="primary" round icon="plus" @click="router.push('/report')">我要报修</van-button>
     </div>
+
+    <van-popup v-model:show="showPwd" position="bottom" round>
+      <div class="pwd-popup">
+        <h3>修改密码</h3>
+        <van-field v-model="oldPwd" type="password" label="原密码" placeholder="请输入原密码" />
+        <van-field v-model="newPwd" type="password" label="新密码" placeholder="6-32 位" />
+        <van-field v-model="confirmPwd" type="password" label="确认" placeholder="再次输入新密码" />
+        <van-button type="primary" block round :loading="pwdSaving" @click="onChangePassword">
+          保存
+        </van-button>
+      </div>
+    </van-popup>
   </div>
 </template>
 
@@ -55,6 +68,7 @@ import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import { listTickets } from '../api/ticket'
 import { getUnreadCount } from '../api/notification'
+import { changePassword } from '../api/auth'
 import { subscribeNotifications } from '../utils/sse'
 import { useAuthStore } from '../stores/auth'
 import { STATUS_LABEL, STATUS_TYPE, formatTime } from '../utils/status'
@@ -69,6 +83,12 @@ const refreshing = ref(false)
 const page = ref(1)
 const size = 10
 const unread = ref(0)
+
+const showPwd = ref(false)
+const oldPwd = ref('')
+const newPwd = ref('')
+const confirmPwd = ref('')
+const pwdSaving = ref(false)
 
 let stopSse: (() => void) | null = null
 
@@ -126,6 +146,34 @@ function onLogout() {
   router.replace('/login')
 }
 
+async function onChangePassword() {
+  if (!oldPwd.value) {
+    showToast('请输入原密码')
+    return
+  }
+  if (newPwd.value.length < 6) {
+    showToast('新密码至少 6 位')
+    return
+  }
+  if (newPwd.value !== confirmPwd.value) {
+    showToast('两次输入的新密码不一致')
+    return
+  }
+  pwdSaving.value = true
+  try {
+    await changePassword(oldPwd.value, newPwd.value)
+    showToast('密码已修改')
+    showPwd.value = false
+    oldPwd.value = ''
+    newPwd.value = ''
+    confirmPwd.value = ''
+  } catch {
+    // 错误提示已由拦截器处理
+  } finally {
+    pwdSaving.value = false
+  }
+}
+
 onMounted(async () => {
   try {
     const res: any = await getUnreadCount()
@@ -152,7 +200,6 @@ onUnmounted(() => {
 
 <style scoped>
 .logout {
-  margin-left: auto;
   font-size: 13px;
   color: #969799;
 }
@@ -233,6 +280,16 @@ onUnmounted(() => {
   left: 0;
   right: 0;
   bottom: 24px;
+  text-align: center;
+}
+
+.pwd-popup {
+  padding: 20px 16px 28px;
+}
+
+.pwd-popup h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
   text-align: center;
 }
 </style>

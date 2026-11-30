@@ -1,5 +1,5 @@
 -- ============================================================
--- 物业工单通 · 表结构 v3（P5 评价回访 / P6 站内通知）
+-- 物业工单通 · 表结构 v4（P5 评价回访 / P6 通知 / P9 账号与主数据）
 -- MySQL 8.0+，字符集统一 utf8mb4
 --
 -- 注意：tickets / ticket_logs / reviews / notifications 为开发期重建，
@@ -26,16 +26,35 @@ CREATE TABLE IF NOT EXISTS `users` (
     `password`   VARCHAR(100) NOT NULL COMMENT 'BCrypt 密文',
     `real_name`  VARCHAR(50)  DEFAULT NULL COMMENT '真实姓名',
     `role`       ENUM('OWNER','CS','WORKER','COMMUNITY') NOT NULL,
+    `status`     ENUM('ACTIVE','DISABLED') NOT NULL DEFAULT 'ACTIVE' COMMENT '账号状态',
     `phone`      VARCHAR(20)  DEFAULT NULL,
     `building`   VARCHAR(50)  DEFAULT NULL COMMENT '楼栋',
+    `unit`       VARCHAR(20)  DEFAULT NULL COMMENT '单元',
     `room`       VARCHAR(20)  DEFAULT NULL COMMENT '房号',
     `skill_tags` VARCHAR(200) DEFAULT NULL COMMENT '维修工技能标签，逗号分隔',
     `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_users_username` (`username`),
+    UNIQUE KEY `uk_users_phone` (`phone`),
     KEY `idx_users_role` (`role`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户';
+
+-- ------------------------------------------------------------
+-- 通用字典：楼栋 / 单元 / 工种 / 问题类型
+-- type 取值见 DictType 枚举；管理端可增删改，前台只读启用的项
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `dict_items` (
+    `id`         BIGINT      NOT NULL AUTO_INCREMENT,
+    `type`       VARCHAR(30) NOT NULL COMMENT 'BUILDING/UNIT/CATEGORY/PROBLEM_TYPE',
+    `value`      VARCHAR(50) NOT NULL COMMENT '显示值与存储值',
+    `sort_no`    INT         NOT NULL DEFAULT 0,
+    `enabled`    TINYINT     NOT NULL DEFAULT 1,
+    `created_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_dict_type_value` (`type`, `value`),
+    KEY `idx_dict_type` (`type`, `sort_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用字典';
 
 -- ------------------------------------------------------------
 -- 工单表

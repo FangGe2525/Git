@@ -12,8 +12,8 @@
           v-model="username"
           name="username"
           label="账号"
-          placeholder="请输入账号"
-          :rules="[{ required: true, message: '请输入账号' }]"
+          placeholder="手机号或账号"
+          :rules="[{ required: true, message: '请输入手机号或账号' }]"
         />
         <van-field
           v-model="password"
@@ -31,6 +31,10 @@
         </van-button>
       </div>
     </van-form>
+
+    <p class="register-link">
+      业主还没有账号？<span @click="router.push('/register')">手机号注册</span>
+    </p>
 
     <p class="hint">测试账号：owner1（业主） / worker1（维修工） / admin（客服），密码 123456</p>
   </div>
@@ -104,10 +108,21 @@ async function onSubmit() {
 }
 
 .hint {
-  margin-top: 24px;
+  margin-top: 16px;
   text-align: center;
   font-size: 12px;
   color: #c8c9cc;
   line-height: 1.6;
+}
+
+.register-link {
+  margin-top: 18px;
+  text-align: center;
+  font-size: 13px;
+  color: #969799;
+}
+
+.register-link span {
+  color: var(--brand);
 }
 </style>

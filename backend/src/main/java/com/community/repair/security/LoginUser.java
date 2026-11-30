@@ -19,13 +19,19 @@ public class LoginUser implements UserDetails {
     private final String password;
     private final String realName;
     private final String role;
+    private final boolean enabled;
 
     public LoginUser(Long id, String username, String password, String realName, String role) {
+        this(id, username, password, realName, role, true);
+    }
+
+    public LoginUser(Long id, String username, String password, String realName, String role, boolean enabled) {
         this.id = id;
         this.username = username;
         this.password = password;
         this.realName = realName;
         this.role = role;
+        this.enabled = enabled;
     }
 
     @Override
@@ -50,6 +56,6 @@ public class LoginUser implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return true;
+        return enabled;
     }
 }

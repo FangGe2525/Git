@@ -43,6 +43,7 @@ public class Serve {
         server.start();
         System.out.println("移动端: http://127.0.0.1:" + port + "/m/");
         System.out.println("后台  : http://127.0.0.1:" + port + "/admin/");
+        System.out.println("SSE   : /sse/ 已启用流式反代");
     }
 
     private static void handle(HttpExchange ex) throws IOException {
@@ -164,8 +165,10 @@ public class Serve {
     private static void copyRequestHeaders(HttpExchange ex, HttpRequest.Builder builder) {
         ex.getRequestHeaders().forEach((key, values) -> {
             String k = key.toLowerCase();
+            // accept-encoding 交给后端决定；expect/upgrade 等属于受限头，HttpClient 不允许透传
             if (k.equals("host") || k.equals("connection") || k.equals("content-length")
-                    || k.equals("accept-encoding")) {
+                    || k.equals("accept-encoding") || k.equals("expect")
+                    || k.equals("upgrade") || k.equals("te") || k.equals("transfer-encoding")) {
                 return;
             }
             for (String v : values) {

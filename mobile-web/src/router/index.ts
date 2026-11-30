@@ -11,6 +11,12 @@ const router = createRouter({
       component: () => import('../views/Login.vue'),
       meta: { public: true }
     },
+    {
+      path: '/register',
+      name: 'register',
+      component: () => import('../views/Register.vue'),
+      meta: { public: true }
+    },
     { path: '/report', name: 'report', component: () => import('../views/Report.vue') },
     { path: '/tickets', name: 'tickets', component: () => import('../views/MyTickets.vue') },
     { path: '/tickets/:id', name: 'ticket-detail', component: () => import('../views/TicketDetail.vue') },
@@ -27,7 +33,7 @@ router.beforeEach((to) => {
   if (!to.meta.public && !token) {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
-  if (to.path === '/login' && token) {
+  if ((to.path === '/login' || to.path === '/register') && token) {
     return '/tickets'
   }
   return true

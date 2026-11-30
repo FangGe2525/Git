@@ -3,6 +3,7 @@ package com.community.repair.entity;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.community.repair.enums.UserStatus;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -26,9 +27,15 @@ public class User {
 
     private String role;
 
+    /** 启用 / 停用 */
+    private UserStatus status;
+
     private String phone;
 
     private String building;
+
+    /** 单元，业主房号绑定用 */
+    private String unit;
 
     private String room;
 

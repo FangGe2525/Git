@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import http from '../api/http'
+import type { RegisterPayload } from '../api/auth'
 import { storage, TOKEN_KEY, USER_KEY } from '../utils/storage'
 
 export interface CurrentUser {
@@ -24,9 +25,7 @@ export const useAuthStore = defineStore('auth', {
     isStaff: (state) => state.user?.role === 'CS' || state.user?.role === 'COMMUNITY'
   },
   actions: {
-    async login(username: string, password: string) {
-      const res: any = await http.post('/auth/login', { username, password })
-      const data = res.data
+    setSession(data: any) {
       this.token = data.token
       this.user = {
         userId: data.userId,
@@ -36,6 +35,15 @@ export const useAuthStore = defineStore('auth', {
       }
       storage.set(TOKEN_KEY, this.token)
       storage.setJson(USER_KEY, this.user)
+    },
+    async login(username: string, password: string) {
+      const res: any = await http.post('/auth/login', { username, password })
+      this.setSession(res.data)
+    },
+    /** 业主自助注册，注册成功后直接登录 */
+    async register(payload: RegisterPayload) {
+      const res: any = await http.post('/auth/register', payload)
+      this.setSession(res.data)
     },
     /**
      * 用当前 token 拉一次真实身份。

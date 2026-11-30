@@ -9,7 +9,7 @@
         </el-form-item>
         <el-form-item label="分类">
           <el-select v-model="query.category" clearable placeholder="全部" style="width: 120px">
-            <el-option v-for="c in CATEGORIES" :key="c" :label="c" :value="c" />
+            <el-option v-for="c in categories" :key="c" :label="c" :value="c" />
           </el-select>
         </el-form-item>
         <el-form-item label="楼栋">
@@ -268,8 +268,8 @@ import {
   urgeTicket
 } from '../api/ticket'
 import { followUpReview } from '../api/review'
+import { getDict } from '../api/dict'
 import {
-  CATEGORIES,
   PRIORITY_LABEL,
   PRIORITY_TYPE,
   SOURCE_LABEL,
@@ -291,6 +291,7 @@ const rows = ref<any[]>([])
 const total = ref(0)
 const loading = ref(false)
 const workers = ref<Worker[]>([])
+const categories = ref<string[]>([])
 
 const route = useRoute()
 const router = useRouter()
@@ -359,6 +360,15 @@ function onReset() {
 async function loadWorkers() {
   const res: any = await listWorkers()
   workers.value = res.data || []
+}
+
+async function loadCategories() {
+  try {
+    const res: any = await getDict('CATEGORY')
+    categories.value = (res.data || []).map((item: any) => item.value)
+  } catch {
+    categories.value = []
+  }
 }
 
 async function openDetail(row: any) {
@@ -442,7 +452,7 @@ async function onReviewFollowUp() {
 }
 
 onMounted(async () => {
-  await loadWorkers()
+  await Promise.all([loadWorkers(), loadCategories()])
   await load()
   const ticketId = route.query.ticketId
   if (ticketId) {

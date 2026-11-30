@@ -5,6 +5,8 @@
       <el-menu :default-active="activeMenu" router class="menu">
         <el-menu-item index="/tickets">工单中心</el-menu-item>
         <el-menu-item index="/reviews">评价与回访</el-menu-item>
+        <el-menu-item index="/users">账号管理</el-menu-item>
+        <el-menu-item index="/settings">基础配置</el-menu-item>
       </el-menu>
     </el-aside>
 
