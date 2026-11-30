@@ -39,6 +39,13 @@ app:
     expire-minutes: ${JWT_EXPIRE_MINUTES:720}
   upload:
     dir: ${UPLOAD_DIR:./data/uploads}
+  sms:
+    # 短信兜底开关：默认关闭，只在日志里记录；接入服务商后置 true
+    enabled: ${SMS_ENABLED:false}
+  ticket:
+    # 待确认超过 N 小时自动归档
+    auto-confirm-hours: ${AUTO_CONFIRM_HOURS:72}
+    auto-confirm-enabled: ${AUTO_CONFIRM_ENABLED:true}
 
 logging:
   level:

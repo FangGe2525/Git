@@ -14,6 +14,8 @@ import com.community.repair.entity.Ticket;
 import com.community.repair.service.TicketService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +31,9 @@ import org.springframework.web.bind.annotation.RestController;
 public class TicketController {
 
     private final TicketService ticketService;
+
+    @Value("${app.ticket.auto-confirm-hours:72}")
+    private long autoConfirmHours;
 
     /** 建单：业主扫码报修，或客服代报修 */
     @PostMapping
@@ -98,5 +103,12 @@ public class TicketController {
     public ApiResponse<Void> urge(@PathVariable Long id) {
         ticketService.urge(id, SecurityUtils.current());
         return ApiResponse.ok();
+    }
+
+    /** 手动触发「待确认超时自动归档」，返回处理条数；定时任务之外给管理端留一个运维入口 */
+    @PostMapping("/auto-confirm")
+    @PreAuthorize("hasAnyRole('CS','COMMUNITY')")
+    public ApiResponse<Integer> autoConfirm() {
+        return ApiResponse.ok(ticketService.autoConfirmOverdue(autoConfirmHours));
     }
 }

@@ -13,7 +13,10 @@ public enum TicketAction {
     RETURN("退回"),
     CANCEL("作废"),
     REMARK("备注"),
-    URGE("催办");
+    URGE("催办"),
+    REVIEW("提交评价"),
+    FOLLOW_UP("客服回访"),
+    AUTO_CONFIRM("超时自动确认");
 
     private final String label;
 

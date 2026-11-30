@@ -1,9 +1,9 @@
 -- ============================================================
--- 物业工单通 · 表结构 v2（阶段 P2）
+-- 物业工单通 · 表结构 v3（P5 评价回访 / P6 站内通知）
 -- MySQL 8.0+，字符集统一 utf8mb4
 --
--- 注意：tickets / ticket_logs / reviews 为开发期重建，
---       执行本脚本会清空这三张表的既有数据。
+-- 注意：tickets / ticket_logs / reviews / notifications 为开发期重建，
+--       执行本脚本会清空这些表的既有数据；已有库请改用 migrations/ 下的增量脚本。
 -- ============================================================
 
 CREATE DATABASE IF NOT EXISTS `community_repair`
@@ -13,6 +13,7 @@ USE `community_repair`;
 
 DROP TABLE IF EXISTS `ticket_logs`;
 DROP TABLE IF EXISTS `reviews`;
+DROP TABLE IF EXISTS `notifications`;
 DROP TABLE IF EXISTS `tickets`;
 
 -- ------------------------------------------------------------
@@ -105,19 +106,41 @@ CREATE TABLE `ticket_logs` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单流转日志';
 
 -- ------------------------------------------------------------
--- 评价（P5 使用）：三维评分，单独成表，不占用工单状态
+-- 评价（P5）：三维评分，单独成表，不占用工单状态
+-- needs_follow_up = 1 表示综合分 <= 2，进入客服回访队列
 -- ------------------------------------------------------------
 CREATE TABLE `reviews` (
-    `id`             BIGINT       NOT NULL AUTO_INCREMENT,
-    `ticket_id`      BIGINT       NOT NULL,
-    `owner_id`       BIGINT       NOT NULL,
-    `speed_score`    TINYINT      NOT NULL COMMENT '响应速度 1-5',
-    `quality_score`  TINYINT      NOT NULL COMMENT '维修质量 1-5',
-    `attitude_score` TINYINT      NOT NULL COMMENT '服务态度 1-5',
-    `comment`        VARCHAR(500) DEFAULT NULL,
-    `follow_up`      VARCHAR(500) DEFAULT NULL COMMENT '客服回访记录',
-    `created_at`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `id`              BIGINT       NOT NULL AUTO_INCREMENT,
+    `ticket_id`       BIGINT       NOT NULL,
+    `owner_id`        BIGINT       NOT NULL,
+    `speed_score`     TINYINT      NOT NULL COMMENT '响应速度 1-5',
+    `quality_score`   TINYINT      NOT NULL COMMENT '维修质量 1-5',
+    `attitude_score`  TINYINT      NOT NULL COMMENT '服务态度 1-5',
+    `comment`         VARCHAR(500) DEFAULT NULL,
+    `needs_follow_up` TINYINT      NOT NULL DEFAULT 0 COMMENT '低分需回访',
+    `follow_up`       VARCHAR(500) DEFAULT NULL COMMENT '客服回访记录',
+    `follow_up_by`    BIGINT       DEFAULT NULL COMMENT '回访人',
+    `follow_up_at`    DATETIME     DEFAULT NULL COMMENT '回访时间',
+    `created_at`      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     UNIQUE KEY `uk_reviews_ticket` (`ticket_id`),
-    KEY `idx_reviews_owner` (`owner_id`)
+    KEY `idx_reviews_owner` (`owner_id`),
+    KEY `idx_reviews_follow_up` (`needs_follow_up`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='工单评价';
+
+-- ------------------------------------------------------------
+-- 站内通知（P6）：状态变更落库，配合 SSE 实时推送与未读角标
+-- ------------------------------------------------------------
+CREATE TABLE `notifications` (
+    `id`         BIGINT       NOT NULL AUTO_INCREMENT,
+    `user_id`    BIGINT       NOT NULL COMMENT '接收人',
+    `ticket_id`  BIGINT       DEFAULT NULL,
+    `type`       VARCHAR(30)  NOT NULL COMMENT 'ASSIGNED/FINISHED/URGED…',
+    `title`      VARCHAR(100) NOT NULL,
+    `content`    VARCHAR(500) DEFAULT NULL,
+    `read_at`    DATETIME     DEFAULT NULL COMMENT '为空表示未读',
+    `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_notifications_user` (`user_id`, `read_at`, `created_at`),
+    KEY `idx_notifications_ticket` (`ticket_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='站内通知';

@@ -4,6 +4,7 @@
       <div class="logo">物业工单通</div>
       <el-menu :default-active="activeMenu" router class="menu">
         <el-menu-item index="/tickets">工单中心</el-menu-item>
+        <el-menu-item index="/reviews">评价与回访</el-menu-item>
       </el-menu>
     </el-aside>
 
@@ -11,6 +12,25 @@
       <el-header class="header">
         <div class="title">工单管理</div>
         <div class="user">
+          <el-popover placement="bottom-end" :width="340" trigger="click" @show="loadNotices">
+            <template #reference>
+              <el-badge :value="unread" :hidden="unread === 0" :max="99" class="bell">
+                <span class="bell-icon" title="消息通知">🔔</span>
+              </el-badge>
+            </template>
+            <div class="notice-head">
+              <span>未读消息</span>
+              <el-button v-if="unread > 0" link type="primary" size="small" @click="onReadAll">
+                全部已读
+              </el-button>
+            </div>
+            <div v-if="!notices.length" class="notice-empty">暂无未读消息</div>
+            <div v-for="n in notices" :key="n.id" class="notice-item" @click="openNotice(n)">
+              <div class="notice-title">{{ n.title }}</div>
+              <div v-if="n.content" class="notice-content">{{ n.content }}</div>
+              <div class="notice-time">{{ n.createdAt }}</div>
+            </div>
+          </el-popover>
           <span class="name">{{ auth.user?.realName }}</span>
           <el-tag size="small" type="info">{{ auth.roleLabel }}</el-tag>
           <el-button link type="primary" @click="onLogout">退出</el-button>
@@ -25,9 +45,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useAuthStore } from '../stores/auth'
+import {
+  getUnreadCount,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead
+} from '../api/notification'
+import { subscribeNotifications } from '../utils/sse'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -35,10 +63,69 @@ const route = useRoute()
 
 const activeMenu = computed(() => route.path)
 
+const unread = ref(0)
+const notices = ref<any[]>([])
+let stopSse: (() => void) | null = null
+
+async function loadUnread() {
+  try {
+    const res: any = await getUnreadCount()
+    unread.value = Number(res.data || 0)
+  } catch {
+    // 静默失败
+  }
+}
+
+async function loadNotices() {
+  try {
+    const res: any = await listNotifications({ page: 1, size: 8, unreadOnly: true })
+    notices.value = res.data.records || []
+  } catch {
+    notices.value = []
+  }
+}
+
+async function openNotice(n: any) {
+  try {
+    await markNotificationRead(n.id)
+  } catch {
+    // 标记失败不阻塞跳转
+  }
+  await loadUnread()
+  notices.value = notices.value.filter((item) => item.id !== n.id)
+  if (n.ticketId) {
+    router.push({ path: '/tickets', query: { ticketId: String(n.ticketId) } })
+  }
+}
+
+async function onReadAll() {
+  await markAllNotificationsRead()
+  unread.value = 0
+  notices.value = []
+}
+
 function onLogout() {
   auth.logout()
   router.replace('/login')
 }
+
+onMounted(() => {
+  loadUnread()
+  stopSse = subscribeNotifications(auth.token, (payload) => {
+    if (payload?.unreadCount != null) {
+      unread.value = Number(payload.unreadCount)
+    }
+    if (payload?.title) {
+      ElMessage.info(payload.title)
+    }
+    loadNotices()
+  })
+})
+
+onUnmounted(() => {
+  stopSse?.()
+  stopSse = null
+})
 </script>
 
 <style scoped>
@@ -92,11 +179,66 @@ function onLogout() {
 .user {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+}
+
+.bell {
+  cursor: pointer;
+}
+
+.bell-icon {
+  font-size: 18px;
+  line-height: 1;
 }
 
 .name {
   font-size: 14px;
+}
+
+.notice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #f0f2f5;
+  font-size: 13px;
+  color: #909399;
+}
+
+.notice-empty {
+  padding: 16px 0;
+  text-align: center;
+  font-size: 13px;
+  color: #c0c4cc;
+}
+
+.notice-item {
+  padding: 10px 0;
+  border-bottom: 1px solid #f5f7fa;
+  cursor: pointer;
+}
+
+.notice-item:last-child {
+  border-bottom: none;
+}
+
+.notice-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+}
+
+.notice-content {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #606266;
+  line-height: 1.4;
+}
+
+.notice-time {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #c0c4cc;
 }
 
 .main {

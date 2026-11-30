@@ -15,6 +15,7 @@ import com.community.repair.entity.Ticket;
 import com.community.repair.entity.TicketLog;
 import com.community.repair.entity.User;
 import com.community.repair.enums.FeeStatus;
+import com.community.repair.enums.NotificationType;
 import com.community.repair.enums.Role;
 import com.community.repair.enums.TicketAction;
 import com.community.repair.enums.TicketPriority;
@@ -54,6 +55,9 @@ public class TicketService {
     private final TicketLogMapper ticketLogMapper;
     private final UserMapper userMapper;
     private final TicketStateMachine stateMachine;
+    private final NotificationService notificationService;
+    private final ReviewService reviewService;
+    private final SmsService smsService;
 
     // ---------------------------------------------------------------- 建单
 
@@ -90,6 +94,9 @@ public class TicketService {
 
         insertWithUniqueNo(ticket);
         writeLog(ticket.getId(), TicketAction.CREATE, null, TicketStatus.PENDING, me.getId(), "创建工单");
+        notificationService.notifyStaff(ticket.getId(), NotificationType.NEW_TICKET, "新工单待派单",
+                ticket.getTicketNo() + " " + locationText(ticket) + "：" + abbreviate(ticket.getDescription(), 40),
+                me.getId());
         return ticket;
     }
 
@@ -152,7 +159,7 @@ public class TicketService {
     public TicketDetailResponse detail(Long id, LoginUser me) {
         Ticket ticket = requireTicket(id);
         assertCanView(ticket, me);
-        return new TicketDetailResponse(ticket, timeline(id));
+        return new TicketDetailResponse(ticket, timeline(id), reviewService.findByTicket(id));
     }
 
     public List<TicketDetailResponse.LogItem> timeline(Long ticketId) {
@@ -216,6 +223,11 @@ public class TicketService {
                 : ("指派给 " + displayName(worker));
         writeLog(ticket.getId(), reassign ? TicketAction.REASSIGN : TicketAction.ASSIGN,
                 from, ticket.getStatus(), me.getId(), remark);
+        notificationService.notifyUser(worker.getId(), ticket.getId(), NotificationType.ASSIGNED,
+                "有新工单派给你", ticket.getTicketNo() + " " + locationText(ticket) + "，请尽快接单");
+        notifyOwner(ticket, NotificationType.ASSIGNED, "已安排维修工",
+                "维修工 " + displayName(worker) + " 已收到您的工单，请留意处理进度", me.getId());
+        smsService.send(worker.getPhone(), "【物业工单通】新维修工单 " + ticket.getTicketNo() + "，请登录接单。");
         return ticket;
     }
 
@@ -230,6 +242,8 @@ public class TicketService {
         ticket.setAcceptedAt(LocalDateTime.now());
         ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.ACCEPT, from, ticket.getStatus(), me.getId(), "维修工接单");
+        notifyOwner(ticket, NotificationType.ACCEPTED, "维修工已接单",
+                "维修工 " + operatorName(me) + " 已接单，正在安排上门", me.getId());
         return ticket;
     }
 
@@ -244,6 +258,8 @@ public class TicketService {
         ticket.setArrivedAt(LocalDateTime.now());
         ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.START, from, ticket.getStatus(), me.getId(), "到场，开始处理");
+        notifyOwner(ticket, NotificationType.STARTED, "维修工已到场",
+                "维修工 " + operatorName(me) + " 已到场开始处理", me.getId());
         return ticket;
     }
 
@@ -280,6 +296,11 @@ public class TicketService {
 
         String remark = request.getResult() + "（附 " + photos.size() + " 张完工照片）";
         writeLog(ticket.getId(), TicketAction.FINISH, from, ticket.getStatus(), me.getId(), remark);
+        notifyOwner(ticket, NotificationType.FINISHED, "维修已完成，请确认",
+                "工单 " + ticket.getTicketNo() + " 已提交完工，请查看完工照片并确认", me.getId());
+        notificationService.notifyStaff(ticket.getId(), NotificationType.FINISHED,
+                "工单待业主确认", ticket.getTicketNo() + " " + locationText(ticket) + " 已完工，等待业主确认", me.getId());
+        smsService.send(ownerPhone(ticket), "【物业工单通】您的报修 " + ticket.getTicketNo() + " 已完工，请登录查看并确认。");
         return ticket;
     }
 
@@ -298,6 +319,15 @@ public class TicketService {
         ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.CONFIRM, from, ticket.getStatus(), me.getId(),
                 isOwner ? "业主确认完工" : "客服代确认完工");
+        if (isOwner) {
+            notificationService.notifyUser(ticket.getAssignedWorkerId(), ticket.getId(), NotificationType.CONFIRMED,
+                    "业主已确认完工", "工单 " + ticket.getTicketNo() + " 已确认，辛苦了");
+        } else {
+            notifyOwner(ticket, NotificationType.CONFIRMED, "工单已确认",
+                    "客服已代您确认工单 " + ticket.getTicketNo() + " 完工", me.getId());
+            notificationService.notifyUser(ticket.getAssignedWorkerId(), ticket.getId(), NotificationType.CONFIRMED,
+                    "工单已确认", "工单 " + ticket.getTicketNo() + " 已由客服代确认完工");
+        }
         return ticket;
     }
 
@@ -316,6 +346,8 @@ public class TicketService {
         ticket.setFinishedAt(null);
         ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.REWORK, from, ticket.getStatus(), me.getId(), reason);
+        notificationService.notifyUser(ticket.getAssignedWorkerId(), ticket.getId(), NotificationType.REWORKED,
+                "工单需要返修", "工单 " + ticket.getTicketNo() + " 被打回返修：" + reason);
         return ticket;
     }
 
@@ -332,6 +364,10 @@ public class TicketService {
         ticket.setArrivedAt(null);
         ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.RETURN, from, ticket.getStatus(), me.getId(), reason);
+        notifyOwner(ticket, NotificationType.RETURNED, "工单重新安排中",
+                "维修工已退回工单，客服将重新派单", me.getId());
+        notificationService.notifyStaff(ticket.getId(), NotificationType.RETURNED,
+                "维修工退回工单", ticket.getTicketNo() + " 退回：" + reason, me.getId());
         return ticket;
     }
 
@@ -347,6 +383,10 @@ public class TicketService {
         ticket.setCancelBy(me.getId());
         ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.CANCEL, from, ticket.getStatus(), me.getId(), reason);
+        notifyOwner(ticket, NotificationType.CANCELED, "工单已作废",
+                "工单 " + ticket.getTicketNo() + " 已作废：" + reason, me.getId());
+        notificationService.notifyUser(ticket.getAssignedWorkerId(), ticket.getId(), NotificationType.CANCELED,
+                "工单已作废", "工单 " + ticket.getTicketNo() + " 已作废：" + reason);
         return ticket;
     }
 
@@ -365,6 +405,46 @@ public class TicketService {
             throw new BusinessException("工单已结束，无需催办");
         }
         writeLog(ticket.getId(), TicketAction.URGE, ticket.getStatus(), ticket.getStatus(), me.getId(), "催办");
+        if (ticket.getAssignedWorkerId() != null) {
+            notificationService.notifyUser(ticket.getAssignedWorkerId(), ticket.getId(), NotificationType.URGED,
+                    "工单被催办", "工单 " + ticket.getTicketNo() + " 已被催办，请优先处理");
+        } else {
+            notificationService.notifyStaff(ticket.getId(), NotificationType.URGED,
+                    "待派单工单被催办", ticket.getTicketNo() + " 尚未派单，请尽快安排", me.getId());
+        }
+    }
+
+    /**
+     * 超时未确认自动归档：VERIFYING 且完工提交超过 N 小时的工单自动完成。
+     * 时间线记为系统动作，operatorId 为空，前端展示为“系统”。
+     */
+    @Transactional
+    public int autoConfirmOverdue(long hours) {
+        long threshold = Math.max(1, hours);
+        LocalDateTime deadline = LocalDateTime.now().minusHours(threshold);
+        List<Ticket> overdue = ticketMapper.selectList(new LambdaQueryWrapper<Ticket>()
+                .eq(Ticket::getStatus, TicketStatus.VERIFYING)
+                .isNotNull(Ticket::getFinishedAt)
+                .le(Ticket::getFinishedAt, deadline));
+
+        int count = 0;
+        for (Ticket ticket : overdue) {
+            stateMachine.assertCanTransit(TicketStatus.VERIFYING, TicketStatus.COMPLETED);
+            ticket.setStatus(TicketStatus.COMPLETED);
+            ticket.setConfirmedAt(LocalDateTime.now());
+            ticketMapper.updateById(ticket);
+            writeLog(ticket.getId(), TicketAction.AUTO_CONFIRM, TicketStatus.VERIFYING, TicketStatus.COMPLETED,
+                    null, "超过 " + threshold + " 小时未确认，系统自动归档");
+            notifyOwner(ticket, NotificationType.AUTO_CONFIRMED, "工单已自动确认",
+                    "工单 " + ticket.getTicketNo() + " 超过 " + threshold + " 小时未确认，已自动归档，欢迎补评", null);
+            notificationService.notifyUser(ticket.getAssignedWorkerId(), ticket.getId(), NotificationType.AUTO_CONFIRMED,
+                    "工单已自动确认", "工单 " + ticket.getTicketNo() + " 超时未确认，系统已自动归档");
+            count++;
+        }
+        if (count > 0) {
+            log.info("超时自动确认 {} 张工单（阈值 {} 小时）", count, threshold);
+        }
+        return count;
     }
 
     // ---------------------------------------------------------------- 内部方法
@@ -416,6 +496,52 @@ public class TicketService {
 
     private String displayName(User user) {
         return StringUtils.hasText(user.getRealName()) ? user.getRealName() : user.getUsername();
+    }
+
+    private String operatorName(LoginUser me) {
+        return StringUtils.hasText(me.getRealName()) ? me.getRealName() : me.getUsername();
+    }
+
+    /** 通知报修业主；操作人就是业主本人时不发 */
+    private void notifyOwner(Ticket ticket, NotificationType type, String title, String content, Long excludeUserId) {
+        if (ticket.getOwnerId() == null || Objects.equals(ticket.getOwnerId(), excludeUserId)) {
+            return;
+        }
+        notificationService.notifyUser(ticket.getOwnerId(), ticket.getId(), type, title, content);
+    }
+
+    /** 短信收件号码：优先报修人电话（代报修场景），其次业主账号手机号 */
+    private String ownerPhone(Ticket ticket) {
+        if (StringUtils.hasText(ticket.getReporterPhone())) {
+            return ticket.getReporterPhone();
+        }
+        if (ticket.getOwnerId() != null) {
+            User owner = userMapper.selectById(ticket.getOwnerId());
+            return owner == null ? null : owner.getPhone();
+        }
+        return null;
+    }
+
+    private static String locationText(Ticket ticket) {
+        StringBuilder sb = new StringBuilder();
+        if (StringUtils.hasText(ticket.getBuilding())) {
+            sb.append(ticket.getBuilding());
+        }
+        if (StringUtils.hasText(ticket.getUnit())) {
+            sb.append(' ').append(ticket.getUnit()).append("单元");
+        }
+        if (StringUtils.hasText(ticket.getRoom())) {
+            sb.append(' ').append(ticket.getRoom()).append("室");
+        }
+        return sb.length() == 0 ? "位置待补充" : sb.toString();
+    }
+
+    private static String abbreviate(String text, int max) {
+        if (!StringUtils.hasText(text)) {
+            return "";
+        }
+        String trimmed = text.trim();
+        return trimmed.length() <= max ? trimmed : trimmed.substring(0, max) + "…";
     }
 
     private void writeLog(Long ticketId, TicketAction action, TicketStatus from, TicketStatus to,

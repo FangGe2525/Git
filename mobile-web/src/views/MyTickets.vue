@@ -2,16 +2,19 @@
   <div class="page">
     <van-nav-bar title="我的工单">
       <template #right>
-        <span class="logout" @click="onLogout">退出</span>
+        <van-badge :content="unread > 0 ? unread : ''" :max="99">
+          <van-icon name="bell" size="20" @click="router.push('/notifications')" />
+        </van-badge>
       </template>
     </van-nav-bar>
 
     <div class="me">
       <div class="avatar">{{ (auth.user?.realName || auth.user?.username || '?').slice(0, 1) }}</div>
-      <div>
+      <div class="who">
         <div class="name">{{ auth.user?.realName || auth.user?.username }}</div>
         <div class="role">{{ roleLabel }}</div>
       </div>
+      <span class="logout" @click="onLogout">退出</span>
     </div>
 
     <van-pull-refresh v-model="refreshing" @refresh="onRefresh">
@@ -47,9 +50,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { showToast } from 'vant'
 import { listTickets } from '../api/ticket'
+import { getUnreadCount } from '../api/notification'
+import { subscribeNotifications } from '../utils/sse'
 import { useAuthStore } from '../stores/auth'
 import { STATUS_LABEL, STATUS_TYPE, formatTime } from '../utils/status'
 
@@ -62,6 +68,9 @@ const finished = ref(false)
 const refreshing = ref(false)
 const page = ref(1)
 const size = 10
+const unread = ref(0)
+
+let stopSse: (() => void) | null = null
 
 const roleLabel = computed(() => {
   const map: Record<string, string> = {
@@ -104,15 +113,47 @@ async function onRefresh() {
   }
 }
 
+/** 收到推送后静默刷新首屏，避免打断正在加载的列表 */
+async function refreshSilently() {
+  if (loading.value) return
+  page.value = 1
+  finished.value = false
+  await onLoad()
+}
+
 function onLogout() {
   auth.logout()
   router.replace('/login')
 }
+
+onMounted(async () => {
+  try {
+    const res: any = await getUnreadCount()
+    unread.value = Number(res.data || 0)
+  } catch {
+    // 未登录或网络异常时静默失败
+  }
+  stopSse = subscribeNotifications(auth.token, (payload) => {
+    if (payload?.unreadCount != null) {
+      unread.value = Number(payload.unreadCount)
+    }
+    if (payload?.title) {
+      showToast(payload.title)
+    }
+    refreshSilently()
+  })
+})
+
+onUnmounted(() => {
+  stopSse?.()
+  stopSse = null
+})
 </script>
 
 <style scoped>
 .logout {
-  font-size: 14px;
+  margin-left: auto;
+  font-size: 13px;
   color: #969799;
 }
 
@@ -133,6 +174,10 @@ function onLogout() {
   text-align: center;
   line-height: 44px;
   font-size: 18px;
+}
+
+.who {
+  flex: 1;
 }
 
 .name {

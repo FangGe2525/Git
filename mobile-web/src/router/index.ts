@@ -13,7 +13,12 @@ const router = createRouter({
     },
     { path: '/report', name: 'report', component: () => import('../views/Report.vue') },
     { path: '/tickets', name: 'tickets', component: () => import('../views/MyTickets.vue') },
-    { path: '/tickets/:id', name: 'ticket-detail', component: () => import('../views/TicketDetail.vue') }
+    { path: '/tickets/:id', name: 'ticket-detail', component: () => import('../views/TicketDetail.vue') },
+    {
+      path: '/notifications',
+      name: 'notifications',
+      component: () => import('../views/Notifications.vue')
+    }
   ]
 })
 

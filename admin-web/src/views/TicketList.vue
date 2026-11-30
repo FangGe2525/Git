@@ -159,6 +159,24 @@
           />
         </div>
 
+        <div v-if="detail.review" class="review-block">
+          <h4 class="section-title">服务评价</h4>
+          <div class="review-scores">
+            <span>响应 <b>{{ detail.review.speedScore }}</b></span>
+            <span>质量 <b>{{ detail.review.qualityScore }}</b></span>
+            <span>态度 <b>{{ detail.review.attitudeScore }}</b></span>
+            <span>均分 <b>{{ detail.review.avgScore }}</b></span>
+            <el-tag v-if="detail.review.needsFollowUp" type="warning" size="small">待回访</el-tag>
+          </div>
+          <div v-if="detail.review.comment" class="review-comment">{{ detail.review.comment }}</div>
+          <div v-if="detail.review.followUp" class="review-follow">
+            回访：{{ detail.review.followUp }}
+            <span class="review-meta">
+              {{ detail.review.followUpByName }} · {{ formatTime(detail.review.followUpAt) }}
+            </span>
+          </div>
+        </div>
+
         <h4 class="section-title">状态时间线</h4>
         <el-timeline>
           <el-timeline-item
@@ -193,6 +211,14 @@
           </el-button>
           <el-button v-if="detail && !isTerminal(detail.ticket)" @click="onUrge">催办</el-button>
           <el-button v-if="detail" @click="onRemark">备注</el-button>
+          <el-button
+            v-if="detail?.review?.needsFollowUp"
+            type="warning"
+            plain
+            @click="onReviewFollowUp"
+          >
+            回访
+          </el-button>
           <el-button
             v-if="detail && !isTerminal(detail.ticket)"
             type="danger"
@@ -229,6 +255,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   addRemark,
@@ -240,6 +267,7 @@ import {
   listWorkers,
   urgeTicket
 } from '../api/ticket'
+import { followUpReview } from '../api/review'
 import {
   CATEGORIES,
   PRIORITY_LABEL,
@@ -263,6 +291,9 @@ const rows = ref<any[]>([])
 const total = ref(0)
 const loading = ref(false)
 const workers = ref<Worker[]>([])
+
+const route = useRoute()
+const router = useRouter()
 
 const query = reactive({
   page: 1,
@@ -399,9 +430,29 @@ async function onRemark() {
   await refreshDetail()
 }
 
+async function onReviewFollowUp() {
+  const { value } = await ElMessageBox.prompt('记录本次回访结果（业主反馈、处理措施）', '客服回访', {
+    inputType: 'textarea',
+    inputPlaceholder: '如：已电话致歉，安排师傅次日上门复检',
+    inputValidator: (v: string) => (v && v.trim() ? true : '请填写回访内容')
+  })
+  await followUpReview(detail.value.review.id, value.trim())
+  ElMessage.success('回访已记录')
+  await refreshDetail()
+}
+
 onMounted(async () => {
   await loadWorkers()
   await load()
+  const ticketId = route.query.ticketId
+  if (ticketId) {
+    try {
+      await openDetail({ id: Number(ticketId) })
+    } catch {
+      // 工单不存在时保持列表页
+    }
+    router.replace({ path: '/tickets' })
+  }
 })
 </script>
 
@@ -514,5 +565,48 @@ onMounted(async () => {
 
 .assign-remark {
   margin-top: 16px;
+}
+
+.review-block {
+  margin-top: 20px;
+  padding: 12px 14px;
+  background: #fafbfc;
+  border-radius: 6px;
+}
+
+.review-block .section-title {
+  margin: 0 0 10px;
+}
+
+.review-scores {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 13px;
+  color: #606266;
+}
+
+.review-scores b {
+  color: #e6a23c;
+  font-size: 15px;
+}
+
+.review-comment {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #303133;
+  line-height: 1.5;
+}
+
+.review-follow {
+  margin-top: 8px;
+  font-size: 13px;
+  color: #409eff;
+}
+
+.review-meta {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #c0c4cc;
 }
 </style>

@@ -15,7 +15,8 @@ const router = createRouter({
       path: '/',
       component: () => import('../layouts/AdminLayout.vue'),
       children: [
-        { path: 'tickets', name: 'tickets', component: () => import('../views/TicketList.vue') }
+        { path: 'tickets', name: 'tickets', component: () => import('../views/TicketList.vue') },
+        { path: 'reviews', name: 'reviews', component: () => import('../views/Reviews.vue') }
       ]
     }
   ]
