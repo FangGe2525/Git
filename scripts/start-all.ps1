@@ -1,4 +1,4 @@
-﻿# 一键启动：MySQL + 后端 + 前端静态服务
+# 一键启动：MySQL + 后端 + 前端静态服务
 # 用法：.\scripts\start-all.cmd
 # 已在运行的服务会跳过，不会重复拉起。
 $ErrorActionPreference = 'Stop'
@@ -78,13 +78,17 @@ if (Test-Port $webPort) {
     Write-Host "  已在运行（端口 $webPort）" -ForegroundColor Green
 } else {
     $java = Resolve-Java
-    $serve = Join-Path $tools 'Serve.java'
+    # 优先用版本库里的 Serve.java（已支持 /sse 流式反代），旧环境回落到 .tools
+    $serve = Join-Path $PSScriptRoot 'Serve.java'
+    if (-not (Test-Path $serve)) {
+        $serve = Join-Path $tools 'Serve.java'
+    }
     if (-not (Test-Path $serve)) {
         Write-Host "  未找到 $serve，跳过前端" -ForegroundColor Yellow
     } else {
         Write-Host "  启动前端静态服务（端口 $webPort）..."
         Start-Process -FilePath $java `
-            -ArgumentList @('Serve.java', "$webPort",
+            -ArgumentList @($serve, "$webPort",
                 (Join-Path $root 'mobile-web\dist'),
                 (Join-Path $root 'admin-web\dist')) `
             -WorkingDirectory $tools -WindowStyle Hidden `
