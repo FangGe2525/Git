@@ -52,7 +52,7 @@
       <div class="pwd-popup">
         <h3>修改密码</h3>
         <van-field v-model="oldPwd" type="password" label="原密码" placeholder="请输入原密码" />
-        <van-field v-model="newPwd" type="password" label="新密码" placeholder="6-32 位" />
+        <van-field v-model="newPwd" type="password" label="新密码" placeholder="8-32 位，含字母数字" />
         <van-field v-model="confirmPwd" type="password" label="确认" placeholder="再次输入新密码" />
         <van-button type="primary" block round :loading="pwdSaving" @click="onChangePassword">
           保存
@@ -151,8 +151,8 @@ async function onChangePassword() {
     showToast('请输入原密码')
     return
   }
-  if (newPwd.value.length < 6) {
-    showToast('新密码至少 6 位')
+  if (!/^(?=.*[A-Za-z])(?=.*\d).{8,32}$/.test(newPwd.value)) {
+    showToast('新密码需 8-32 位且包含字母和数字')
     return
   }
   if (newPwd.value !== confirmPwd.value) {

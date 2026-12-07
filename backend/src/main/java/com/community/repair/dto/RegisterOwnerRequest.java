@@ -14,7 +14,8 @@ public class RegisterOwnerRequest {
     private String phone;
 
     @NotBlank(message = "请设置密码")
-    @Size(min = 6, max = 32, message = "密码长度 6-32 位")
+    @Size(min = 8, max = 32, message = "密码长度 8-32 位")
+    @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "密码需同时包含字母和数字")
     private String password;
 
     @NotBlank(message = "请填写姓名")

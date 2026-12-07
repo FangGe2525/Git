@@ -1,6 +1,7 @@
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -13,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.Executors;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * 开发用静态服务器：把两个前端 dist 按 /m 与 /admin 挂在同一端口，
@@ -48,6 +50,7 @@ public class Serve {
 
     private static void handle(HttpExchange ex) throws IOException {
         String path = ex.getRequestURI().getRawPath();
+        applySecurityHeaders(ex);
         try {
             if (path.startsWith("/sse/")) {
                 proxyStream(ex);
@@ -92,8 +95,19 @@ public class Serve {
             }
         }
         byte[] data = Files.readAllBytes(file);
-        ex.getResponseHeaders().set("Content-Type", contentType(file.toString()));
-        ex.getResponseHeaders().set("Cache-Control", "no-cache");
+        String type = contentType(file.toString());
+        ex.getResponseHeaders().set("Content-Type", type);
+        // 带 hash 的构建产物可以长期缓存，HTML 每次校验，避免更新后仍用旧页面
+        if (rel.startsWith("assets/")) {
+            ex.getResponseHeaders().set("Cache-Control", "public, max-age=31536000, immutable");
+        } else {
+            ex.getResponseHeaders().set("Cache-Control", "no-cache");
+        }
+        if (isCompressible(type) && data.length > 1024 && acceptsGzip(ex)) {
+            data = gzip(data);
+            ex.getResponseHeaders().set("Content-Encoding", "gzip");
+            ex.getResponseHeaders().set("Vary", "Accept-Encoding");
+        }
         if ("HEAD".equalsIgnoreCase(ex.getRequestMethod())) {
             ex.sendResponseHeaders(200, -1);
             ex.close();
@@ -102,6 +116,36 @@ public class Serve {
         ex.sendResponseHeaders(200, data.length);
         ex.getResponseBody().write(data);
         ex.close();
+    }
+
+    /** 统一安全响应头（CSP 允许内联样式，兼容 Element Plus / Vant） */
+    private static void applySecurityHeaders(HttpExchange ex) {
+        ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        ex.getResponseHeaders().set("X-Frame-Options", "DENY");
+        ex.getResponseHeaders().set("Referrer-Policy", "strict-origin-when-cross-origin");
+        ex.getResponseHeaders().set("Permissions-Policy", "geolocation=(), microphone=()");
+        ex.getResponseHeaders().set("Content-Security-Policy",
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                        + "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+                        + "object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    }
+
+    private static boolean isCompressible(String type) {
+        return type.startsWith("text/") || type.contains("javascript") || type.contains("json")
+                || type.contains("svg");
+    }
+
+    private static boolean acceptsGzip(HttpExchange ex) {
+        String header = ex.getRequestHeaders().getFirst("Accept-Encoding");
+        return header != null && header.toLowerCase().contains("gzip");
+    }
+
+    private static byte[] gzip(byte[] data) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream(data.length / 2);
+        try (GZIPOutputStream gzip = new GZIPOutputStream(out)) {
+            gzip.write(data);
+        }
+        return out.toByteArray();
     }
 
     private static void proxy(HttpExchange ex) throws Exception {

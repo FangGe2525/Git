@@ -164,12 +164,13 @@ async function onToggle(row: any) {
 }
 
 async function onRename(row: any) {
-  const { value } = await ElMessageBox.prompt('修改名称（历史工单保留原值）', `重命名${currentLabel.value}`, {
+  const result = await ElMessageBox.prompt('修改名称（历史工单保留原值）', `重命名${currentLabel.value}`, {
     inputValue: row.value,
     inputValidator: (v: string) => (v && v.trim() ? true : '请填写名称')
-  })
-  if (value.trim() === row.value) return
-  await updateDictItem(row.id, { value: value.trim() })
+  }).catch(() => null)
+  if (!result?.value) return
+  if (result.value.trim() === row.value) return
+  await updateDictItem(row.id, { value: result.value.trim() })
   ElMessage.success('已修改')
   await load()
 }

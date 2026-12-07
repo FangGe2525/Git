@@ -2,6 +2,7 @@ package com.community.repair.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.community.repair.common.BusinessException;
 import com.community.repair.entity.Ticket;
 import com.community.repair.entity.TicketLog;
@@ -60,14 +61,24 @@ public class AssignmentService {
 
         TicketStatus from = ticket.getStatus();
         boolean reassign = ticket.getAssignedWorkerId() != null;
+        ticket.setAssignedWorkerId(worker.getId());
         if (from == TicketStatus.ACCEPTED) {
             // 已接单后转派：回到待接单，由新维修工重新接单
             stateMachine.assertCanTransit(from, TicketStatus.PENDING);
+            int updated = ticketMapper.update(null, new LambdaUpdateWrapper<Ticket>()
+                    .eq(Ticket::getId, ticketId)
+                    .eq(Ticket::getStatus, TicketStatus.ACCEPTED)
+                    .set(Ticket::getStatus, TicketStatus.PENDING)
+                    .set(Ticket::getAcceptedAt, null)
+                    .set(Ticket::getAssignedWorkerId, worker.getId()));
+            if (updated == 0) {
+                throw new BusinessException("工单状态已变化，请刷新后重试");
+            }
             ticket.setStatus(TicketStatus.PENDING);
             ticket.setAcceptedAt(null);
+        } else {
+            ticketMapper.updateById(ticket);
         }
-        ticket.setAssignedWorkerId(worker.getId());
-        ticketMapper.updateById(ticket);
 
         String finalRemark = StringUtils.hasText(remark)
                 ? remark
@@ -120,7 +131,16 @@ public class AssignmentService {
                 .orElseThrow();
 
         ticket.setAssignedWorkerId(target.getId());
-        ticketMapper.updateById(ticket);
+        // 条件更新：只有仍处于待接单且未指派时才写入，避免覆盖并发的人工派单
+        int updated = ticketMapper.update(null, new LambdaUpdateWrapper<Ticket>()
+                .eq(Ticket::getId, ticketId)
+                .eq(Ticket::getStatus, TicketStatus.PENDING)
+                .isNull(Ticket::getAssignedWorkerId)
+                .set(Ticket::getAssignedWorkerId, target.getId()));
+        if (updated == 0) {
+            log.info("自动派单跳过：工单 {} 已被人工指派或状态已变化", ticket.getTicketNo());
+            return false;
+        }
 
         String remark = "自动派单：技能「" + (StringUtils.hasText(skill) ? skill : "不限") + "」，当前负载 "
                 + load.getOrDefault(target.getId(), 0L);

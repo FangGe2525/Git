@@ -45,7 +45,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 User user = userMapper.selectById(Long.valueOf(claims.getSubject()));
                 UserStatus status = user == null ? UserStatus.DISABLED
                         : (user.getStatus() == null ? UserStatus.ACTIVE : user.getStatus());
-                if (status == UserStatus.ACTIVE) {
+                if (status == UserStatus.ACTIVE
+                        && tokenProvider.matchesPassword(claims.get("pwd", String.class), user.getPassword())) {
                     LoginUser loginUser = new LoginUser(
                             user.getId(),
                             user.getUsername(),

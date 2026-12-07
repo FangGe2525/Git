@@ -200,7 +200,7 @@
       <template #footer>
         <div class="footer-actions">
           <el-button
-            v-if="detail && detail.ticket.status === 'PENDING'"
+            v-if="detail && detail.ticket.status === 'PENDING' && aiConfigured"
             :loading="aiActing"
             @click="onAiClassify"
           >
@@ -284,6 +284,7 @@ import {
 import { followUpReview } from '../api/review'
 import { aiClassifyTicket, autoAssignTicket } from '../api/ai'
 import { getDict } from '../api/dict'
+import { getSystemSettings } from '../api/settings'
 import {
   PRIORITY_LABEL,
   PRIORITY_TYPE,
@@ -331,6 +332,7 @@ const assignTargetId = ref<number | null>(null)
 const acting = ref(false)
 const aiActing = ref(false)
 const autoActing = ref(false)
+const aiConfigured = ref(false)
 
 function isTerminal(row: any) {
   return row?.status === 'COMPLETED' || row?.status === 'CANCELED'
@@ -423,7 +425,11 @@ async function doAssign() {
 }
 
 async function onConfirm() {
-  await ElMessageBox.confirm('确认该工单已维修完成？', '代确认完工', { type: 'warning' })
+  try {
+    await ElMessageBox.confirm('确认该工单已维修完成？', '代确认完工', { type: 'warning' })
+  } catch {
+    return
+  }
   await confirmTicket(detail.value.ticket.id)
   ElMessage.success('已确认完工')
   await load()
@@ -461,11 +467,12 @@ async function onAutoAssign() {
 }
 
 async function onCancel() {
-  const { value } = await ElMessageBox.prompt('请填写作废原因', '作废工单', {
+  const result = await ElMessageBox.prompt('请填写作废原因', '作废工单', {
     inputPlaceholder: '如：业主取消报修',
     inputValidator: (v: string) => (v && v.trim() ? true : '请填写作废原因')
-  })
-  await cancelTicket(detail.value.ticket.id, value)
+  }).catch(() => null)
+  if (!result?.value) return
+  await cancelTicket(detail.value.ticket.id, result.value)
   ElMessage.success('已作废')
   await load()
   await refreshDetail()
@@ -478,28 +485,38 @@ async function onUrge() {
 }
 
 async function onRemark() {
-  const { value } = await ElMessageBox.prompt('输入备注内容', '添加备注', {
+  const result = await ElMessageBox.prompt('输入备注内容', '添加备注', {
     inputPlaceholder: '如：已电话联系业主'
-  })
-  if (!value?.trim()) return
-  await addRemark(detail.value.ticket.id, value.trim())
+  }).catch(() => null)
+  if (!result?.value?.trim()) return
+  await addRemark(detail.value.ticket.id, result.value.trim())
   ElMessage.success('已添加')
   await refreshDetail()
 }
 
 async function onReviewFollowUp() {
-  const { value } = await ElMessageBox.prompt('记录本次回访结果（业主反馈、处理措施）', '客服回访', {
+  const result = await ElMessageBox.prompt('记录本次回访结果（业主反馈、处理措施）', '客服回访', {
     inputType: 'textarea',
     inputPlaceholder: '如：已电话致歉，安排师傅次日上门复检',
     inputValidator: (v: string) => (v && v.trim() ? true : '请填写回访内容')
-  })
-  await followUpReview(detail.value.review.id, value.trim())
+  }).catch(() => null)
+  if (!result?.value) return
+  await followUpReview(detail.value.review.id, result.value.trim())
   ElMessage.success('回访已记录')
   await refreshDetail()
 }
 
+async function loadSystemSettings() {
+  try {
+    const res: any = await getSystemSettings()
+    aiConfigured.value = !!res.data?.aiConfigured
+  } catch {
+    aiConfigured.value = false
+  }
+}
+
 onMounted(async () => {
-  await Promise.all([loadWorkers(), loadCategories()])
+  await Promise.all([loadWorkers(), loadCategories(), loadSystemSettings()])
   await load()
   const ticketId = route.query.ticketId
   if (ticketId) {

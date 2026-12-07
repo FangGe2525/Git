@@ -22,8 +22,14 @@ http.interceptors.response.use(
     const status = error.response?.status
     const message = error.response?.data?.message || '网络异常，请稍后重试'
     if (status === 401) {
+      const onLoginPage = router.currentRoute.value.path === '/login'
+        || router.currentRoute.value.path === '/register'
       storage.clearAuth()
-      if (router.currentRoute.value.path !== '/login') {
+      if (onLoginPage) {
+        // 登录/注册页的 401 必须给出反馈，否则用户不知道是密码错误
+        showToast(message)
+      } else {
+        showToast('登录已过期，请重新登录')
         router.replace('/login')
       }
     } else {

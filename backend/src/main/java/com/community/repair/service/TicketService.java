@@ -1,6 +1,7 @@
 package com.community.repair.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.community.repair.common.BusinessException;
 import com.community.repair.common.ErrorCode;
@@ -67,6 +68,24 @@ public class TicketService {
         boolean isOwner = Role.OWNER.name().equals(me.getRole());
         if (!isOwner && !SecurityUtils.isStaff(me)) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "只有业主、客服或社区工作人员可以建单");
+        }
+        if (isOwner) {
+            if (!StringUtils.hasText(request.getBuilding()) || !StringUtils.hasText(request.getRoom())) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "请填写楼栋和房号，或扫描点位二维码报修");
+            }
+            if (request.getPriority() == TicketPriority.HIGH) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "业主不能自行设置高优先级，请选择低/中并说明紧急情况");
+            }
+        } else if (!StringUtils.hasText(request.getBuilding()) && !StringUtils.hasText(request.getRoom())
+                && !StringUtils.hasText(request.getLocationDetail()) && !StringUtils.hasText(request.getLocationCode())) {
+            throw new BusinessException(ErrorCode.BAD_REQUEST, "请至少填写楼栋/房号、具体位置或点位码");
+        }
+        if (request.getMediaUrls() != null) {
+            for (String url : request.getMediaUrls()) {
+                if (url == null || !url.startsWith("/uploads/")) {
+                    throw new BusinessException(ErrorCode.BAD_REQUEST, "报修照片地址不合法");
+                }
+            }
         }
 
         Ticket ticket = new Ticket();
@@ -321,10 +340,19 @@ public class TicketService {
         stateMachine.assertCanTransit(ticket.getStatus(), TicketStatus.REPAIRING);
 
         TicketStatus from = ticket.getStatus();
+        int reworkCount = (ticket.getReworkCount() == null ? 0 : ticket.getReworkCount()) + 1;
+        int updated = ticketMapper.update(null, new LambdaUpdateWrapper<Ticket>()
+                .eq(Ticket::getId, id)
+                .eq(Ticket::getStatus, from)
+                .set(Ticket::getStatus, TicketStatus.REPAIRING)
+                .set(Ticket::getReworkCount, reworkCount)
+                .set(Ticket::getFinishedAt, null));
+        if (updated == 0) {
+            throw new BusinessException("工单状态已变化，请刷新后重试");
+        }
         ticket.setStatus(TicketStatus.REPAIRING);
-        ticket.setReworkCount((ticket.getReworkCount() == null ? 0 : ticket.getReworkCount()) + 1);
+        ticket.setReworkCount(reworkCount);
         ticket.setFinishedAt(null);
-        ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.REWORK, from, ticket.getStatus(), me.getId(), reason);
         notificationService.notifyUser(ticket.getAssignedWorkerId(), ticket.getId(), NotificationType.REWORKED,
                 "工单需要返修", "工单 " + ticket.getTicketNo() + " 被打回返修：" + reason);
@@ -338,11 +366,21 @@ public class TicketService {
         stateMachine.assertCanTransit(ticket.getStatus(), TicketStatus.PENDING);
 
         TicketStatus from = ticket.getStatus();
+        int updated = ticketMapper.update(null, new LambdaUpdateWrapper<Ticket>()
+                .eq(Ticket::getId, id)
+                .eq(Ticket::getAssignedWorkerId, me.getId())
+                .in(Ticket::getStatus, TicketStatus.ACCEPTED, TicketStatus.REPAIRING)
+                .set(Ticket::getStatus, TicketStatus.PENDING)
+                .set(Ticket::getAssignedWorkerId, null)
+                .set(Ticket::getAcceptedAt, null)
+                .set(Ticket::getArrivedAt, null));
+        if (updated == 0) {
+            throw new BusinessException("工单状态已变化，请刷新后重试");
+        }
         ticket.setStatus(TicketStatus.PENDING);
         ticket.setAssignedWorkerId(null);
         ticket.setAcceptedAt(null);
         ticket.setArrivedAt(null);
-        ticketMapper.updateById(ticket);
         writeLog(ticket.getId(), TicketAction.RETURN, from, ticket.getStatus(), me.getId(), reason);
         notifyOwner(ticket, NotificationType.RETURNED, "工单重新安排中",
                 "维修工已退回工单，客服将重新派单", me.getId());
@@ -463,7 +501,8 @@ public class TicketService {
         if (Role.WORKER.name().equals(me.getRole()) && Objects.equals(ticket.getAssignedWorkerId(), me.getId())) {
             return;
         }
-        throw new BusinessException(ErrorCode.FORBIDDEN, "无权查看该工单");
+        // 对无权限者与不存在的工单返回同样的 404，避免通过状态码枚举工单是否存在
+        throw new BusinessException(ErrorCode.NOT_FOUND, "工单不存在");
     }
 
     private void applyVisibility(LambdaQueryWrapper<Ticket> wrapper, LoginUser me) {

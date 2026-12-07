@@ -1,19 +1,20 @@
 <template>
   <el-container class="layout">
-    <el-aside width="200px" class="aside">
+    <el-aside v-if="!isNarrow" width="200px" class="aside">
       <div class="logo">物业工单通</div>
       <el-menu :default-active="activeMenu" router class="menu">
-        <el-menu-item index="/tickets">工单中心</el-menu-item>
-        <el-menu-item index="/reviews">评价与回访</el-menu-item>
-        <el-menu-item index="/users">账号管理</el-menu-item>
-        <el-menu-item index="/settings">基础配置</el-menu-item>
-        <el-menu-item index="/qrcodes">点位二维码</el-menu-item>
+        <el-menu-item v-for="item in MENUS" :key="item.path" :index="item.path">
+          {{ item.label }}
+        </el-menu-item>
       </el-menu>
     </el-aside>
 
-    <el-container>
+    <el-container class="body">
       <el-header class="header">
-        <div class="title">工单管理</div>
+        <div class="head-left">
+          <el-button v-if="isNarrow" class="menu-btn" text @click="drawer = true">☰</el-button>
+          <div class="title">工单管理</div>
+        </div>
         <div class="user">
           <el-popover placement="bottom-end" :width="340" trigger="click" @show="loadNotices">
             <template #reference>
@@ -35,7 +36,7 @@
             </div>
           </el-popover>
           <span class="name">{{ auth.user?.realName }}</span>
-          <el-tag size="small" type="info">{{ auth.roleLabel }}</el-tag>
+          <el-tag class="role-tag" size="small" type="info">{{ auth.roleLabel }}</el-tag>
           <el-button link type="primary" @click="onLogout">退出</el-button>
         </div>
       </el-header>
@@ -44,6 +45,15 @@
         <router-view />
       </el-main>
     </el-container>
+
+    <el-drawer v-model="drawer" direction="ltr" size="220px" :with-header="false" class="menu-drawer">
+      <div class="logo">物业工单通</div>
+      <el-menu :default-active="activeMenu" router class="menu" @select="drawer = false">
+        <el-menu-item v-for="item in MENUS" :key="item.path" :index="item.path">
+          {{ item.label }}
+        </el-menu-item>
+      </el-menu>
+    </el-drawer>
   </el-container>
 </template>
 
@@ -65,6 +75,24 @@ const router = useRouter()
 const route = useRoute()
 
 const activeMenu = computed(() => route.path)
+
+const MENUS = [
+  { path: '/tickets', label: '工单中心' },
+  { path: '/reviews', label: '评价与回访' },
+  { path: '/users', label: '账号管理' },
+  { path: '/settings', label: '基础配置' },
+  { path: '/qrcodes', label: '点位二维码' }
+]
+
+const isNarrow = ref(false)
+const drawer = ref(false)
+
+function syncLayout() {
+  isNarrow.value = window.innerWidth <= 900
+  if (!isNarrow.value) {
+    drawer.value = false
+  }
+}
 
 const unread = ref(0)
 const notices = ref<any[]>([])
@@ -113,6 +141,8 @@ function onLogout() {
 }
 
 onMounted(() => {
+  syncLayout()
+  window.addEventListener('resize', syncLayout)
   loadUnread()
   stopSse = subscribeNotifications(auth.token, (payload) => {
     if (payload?.unreadCount != null) {
@@ -126,6 +156,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('resize', syncLayout)
   stopSse?.()
   stopSse = null
 })
@@ -134,11 +165,17 @@ onUnmounted(() => {
 <style scoped>
 .layout {
   height: 100vh;
+  overflow: hidden;
+}
+
+.body {
+  min-width: 0;
 }
 
 .aside {
   background: #1f2d3d;
   color: #fff;
+  flex-shrink: 0;
 }
 
 .logo {
@@ -170,8 +207,22 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   background: #fff;
   border-bottom: 1px solid #e4e7ed;
+  flex-shrink: 0;
+}
+
+.head-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.menu-btn {
+  font-size: 18px;
+  padding: 4px 8px;
 }
 
 .title {
@@ -246,5 +297,41 @@ onUnmounted(() => {
 
 .main {
   padding: 16px;
+  overflow: auto;
+  min-width: 0;
+}
+
+@media (max-width: 900px) {
+  .main {
+    padding: 12px;
+  }
+
+  .header {
+    padding: 0 12px;
+  }
+
+  .name,
+  .role-tag {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .title {
+    font-size: 14px;
+  }
+
+  .user {
+    gap: 6px;
+  }
+}
+
+:global(.menu-drawer .el-drawer__body) {
+  padding: 0;
+  background: #1f2d3d;
+}
+
+:global(.menu-drawer .logo) {
+  color: #fff;
 }
 </style>

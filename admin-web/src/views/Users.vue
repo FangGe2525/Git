@@ -97,7 +97,7 @@
           <el-input v-model="form.username" placeholder="留空则使用手机号" maxlength="50" />
         </el-form-item>
         <el-form-item v-if="!editingId" label="初始密码" prop="password">
-          <el-input v-model="form.password" type="password" show-password placeholder="6-32 位" />
+          <el-input v-model="form.password" type="password" show-password placeholder="8-32 位，含字母数字" />
         </el-form-item>
         <el-form-item label="姓名" prop="realName">
           <el-input v-model="form.realName" maxlength="50" />
@@ -178,7 +178,14 @@ const rules: FormRules = {
   role: [{ required: true, message: '请选择角色', trigger: 'change' }],
   realName: [{ required: true, message: '请填写姓名', trigger: 'blur' }],
   phone: [{ required: true, message: '请填写手机号', trigger: 'blur' }],
-  password: [{ required: true, min: 6, max: 32, message: '密码长度 6-32 位', trigger: 'blur' }],
+  password: [
+    { required: true, message: '请设置初始密码', trigger: 'blur' },
+    {
+      validator: (_rule: unknown, value: string) =>
+        /^(?=.*[A-Za-z])(?=.*\d).{8,32}$/.test(value) || '密码需 8-32 位且包含字母和数字',
+      trigger: 'blur'
+    }
+  ],
   building: [{ required: true, message: '业主需要填写楼栋', trigger: 'blur' }],
   room: [{ required: true, message: '业主需要填写房号', trigger: 'blur' }]
 }
@@ -266,24 +273,34 @@ async function onSave() {
 }
 
 async function onResetPassword(row: any) {
-  const { value } = await ElMessageBox.prompt(
-    `为「${row.realName || row.username}」设置新密码，留空则重置为 123456`,
+  const result = await ElMessageBox.prompt(
+    `为「${row.realName || row.username}」设置新密码，留空则重置为默认密码 Wx123456`,
     '重置密码',
-    { inputPlaceholder: '新密码（6-32 位，可留空）', inputType: 'password' }
-  )
-  await resetUserPassword(row.id, value?.trim() || undefined)
-  ElMessage.success('密码已重置')
+    {
+      inputPlaceholder: '新密码（8-32 位，含字母数字，可留空）',
+      inputType: 'password',
+      inputValidator: (v: string) => !v || /^(?=.*[A-Za-z])(?=.*\d).{8,32}$/.test(v) || '密码需 8-32 位且包含字母和数字'
+    }
+  ).catch(() => null)
+  if (!result) return
+  const custom = result.value?.trim()
+  await resetUserPassword(row.id, custom || undefined)
+  ElMessage.success(custom ? '密码已重置' : '密码已重置为 Wx123456')
 }
 
 async function onToggleStatus(row: any) {
   const next = row.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE'
-  await ElMessageBox.confirm(
-    next === 'DISABLED'
-      ? `停用后「${row.realName || row.username}」将无法登录，确定停用？`
-      : `确定启用「${row.realName || row.username}」？`,
-    next === 'DISABLED' ? '停用账号' : '启用账号',
-    { type: 'warning' }
-  )
+  try {
+    await ElMessageBox.confirm(
+      next === 'DISABLED'
+        ? `停用后「${row.realName || row.username}」将无法登录，确定停用？`
+        : `确定启用「${row.realName || row.username}」？`,
+      next === 'DISABLED' ? '停用账号' : '启用账号',
+      { type: 'warning' }
+    )
+  } catch {
+    return
+  }
   await setUserStatus(row.id, next)
   ElMessage.success(next === 'DISABLED' ? '已停用' : '已启用')
   await load()

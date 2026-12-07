@@ -2,6 +2,7 @@ package com.community.repair.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.community.repair.common.BusinessException;
 import com.community.repair.common.ErrorCode;
@@ -40,7 +41,7 @@ import java.util.Objects;
 public class UserService {
 
     private static final long MAX_PAGE_SIZE = 100;
-    private static final String DEFAULT_PASSWORD = "123456";
+    private static final String DEFAULT_PASSWORD = "Wx123456";
 
     private static final Map<String, String> ROLE_LABEL = Map.of(
             Role.OWNER.name(), "业主",
@@ -172,8 +173,20 @@ public class UserService {
         user.setUnit(trimToNull(request.getUnit()));
         user.setRoom(trimToNull(request.getRoom()));
         user.setSkillTags(trimToNull(request.getSkillTags()));
+        LambdaUpdateWrapper<User> update = new LambdaUpdateWrapper<User>()
+                .eq(User::getId, id)
+                .set(User::getRealName, user.getRealName())
+                .set(User::getPhone, phone)
+                .set(User::getBuilding, user.getBuilding())
+                .set(User::getUnit, user.getUnit())
+                .set(User::getRoom, user.getRoom())
+                .set(User::getSkillTags, user.getSkillTags());
+        if (role != null) {
+            update.set(User::getRole, role.name());
+        }
         try {
-            userMapper.updateById(user);
+            // updateById 会忽略 null 字段，这里显式 set 才能清空楼栋/单元/房号/技能
+            userMapper.update(null, update);
         } catch (DuplicateKeyException ex) {
             throw new BusinessException("手机号已被其他账号使用");
         }
@@ -227,8 +240,6 @@ public class UserService {
     @Transactional
     public LoginResponse register(RegisterOwnerRequest request) {
         String phone = request.getPhone().trim();
-        assertPhoneAvailable(phone, null);
-        assertUsernameAvailable(phone, null);
 
         User user = new User();
         user.setUsername(phone);
@@ -243,10 +254,11 @@ public class UserService {
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException ex) {
-            throw new BusinessException("该手机号已注册，可直接登录");
+            // 不直接暴露“已注册”，降低手机号枚举价值；注册频率另由 RegisterRateLimitService 限制
+            throw new BusinessException("注册失败，该手机号暂不可用，请尝试直接登录或联系物业");
         }
 
-        LoginUser loginUser = new LoginUser(user.getId(), user.getUsername(), null,
+        LoginUser loginUser = new LoginUser(user.getId(), user.getUsername(), user.getPassword(),
                 user.getRealName(), user.getRole(), true);
         String token = tokenProvider.generate(loginUser);
         return new LoginResponse(token, tokenProvider.getExpireMinutes() * 60,

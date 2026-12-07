@@ -30,9 +30,9 @@
       <van-field
         v-model="description"
         type="textarea"
-        rows="4"
+        rows="5"
         label="描述"
-        maxlength="500"
+        maxlength="2000"
         show-word-limit
         placeholder="请描述故障现象，越具体越好"
       />
@@ -42,8 +42,8 @@
       <van-radio-group v-model="priority" direction="horizontal" class="priority">
         <van-radio name="LOW">低</van-radio>
         <van-radio name="MEDIUM">中</van-radio>
-        <van-radio name="HIGH">高</van-radio>
       </van-radio-group>
+      <div class="priority-tip">特别紧急请在描述中说明，客服会优先核实处理</div>
     </van-cell-group>
 
     <van-cell-group inset class="section" title="照片（最多 3 张）">
@@ -175,6 +175,10 @@ async function onSubmit() {
     showToast('请填写故障描述')
     return
   }
+  if (!building.value.trim() || !room.value.trim()) {
+    showToast('请填写楼栋和房号，或扫描点位二维码')
+    return
+  }
   if (fileList.value.some((f) => f.status === 'uploading')) {
     showToast('图片还在上传，请稍候')
     return
@@ -206,6 +210,12 @@ async function onSubmit() {
 <style scoped>
 .priority {
   padding: 12px 16px;
+}
+
+.priority-tip {
+  padding: 0 16px 12px;
+  font-size: 12px;
+  color: #969799;
 }
 
 .uploader {

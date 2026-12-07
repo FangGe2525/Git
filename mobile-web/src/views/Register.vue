@@ -51,7 +51,7 @@
           v-model="password"
           type="password"
           label="密码"
-          placeholder="6-32 位"
+          placeholder="8-32 位，含字母和数字"
           :rules="[{ required: true, message: '请设置密码' }]"
         />
         <van-field
@@ -147,8 +147,8 @@ async function onSubmit() {
     showToast('请填写房号')
     return
   }
-  if (password.value.length < 6) {
-    showToast('密码至少 6 位')
+  if (!/^(?=.*[A-Za-z])(?=.*\d).{8,32}$/.test(password.value)) {
+    showToast('密码需 8-32 位且包含字母和数字')
     return
   }
   if (password.value !== confirm.value) {

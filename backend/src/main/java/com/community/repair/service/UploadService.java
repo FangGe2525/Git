@@ -56,6 +56,13 @@ public class UploadService {
             throw new BusinessException(ErrorCode.BAD_REQUEST,
                     "文件超过大小限制（" + (isImage ? "图片 5MB" : "视频 20MB") + "）");
         }
+        try (InputStream probe = file.getInputStream()) {
+            if (!matchesMagic(probe, ext)) {
+                throw new BusinessException(ErrorCode.BAD_REQUEST, "文件内容与扩展名不匹配，请上传真实图片或视频");
+            }
+        } catch (IOException ex) {
+            throw new BusinessException("文件读取失败");
+        }
 
         String month = LocalDate.now().format(MONTH);
         Path dir = root.resolve(month);
@@ -78,6 +85,39 @@ public class UploadService {
 
     public Path getRoot() {
         return root;
+    }
+
+    /** 校验文件头（魔数），避免仅改扩展名上传任意内容 */
+    private boolean matchesMagic(InputStream in, String ext) throws IOException {
+        byte[] head = in.readNBytes(16);
+        if (head.length < 4) {
+            return false;
+        }
+        return switch (ext) {
+            case "jpg", "jpeg" -> u(head[0]) == 0xFF && u(head[1]) == 0xD8 && u(head[2]) == 0xFF;
+            case "png" -> u(head[0]) == 0x89 && head[1] == 'P' && head[2] == 'N' && head[3] == 'G';
+            case "gif" -> ascii(head, 0, "GIF87a") || ascii(head, 0, "GIF89a");
+            case "webp" -> ascii(head, 0, "RIFF") && head.length >= 12 && ascii(head, 8, "WEBP");
+            case "mp4", "mov" -> head.length >= 8 && ascii(head, 4, "ftyp");
+            case "webm" -> u(head[0]) == 0x1A && u(head[1]) == 0x45 && u(head[2]) == 0xDF && u(head[3]) == 0xA3;
+            default -> false;
+        };
+    }
+
+    private static int u(byte b) {
+        return b & 0xFF;
+    }
+
+    private static boolean ascii(byte[] data, int offset, String expected) {
+        if (data.length < offset + expected.length()) {
+            return false;
+        }
+        for (int i = 0; i < expected.length(); i++) {
+            if (data[offset + i] != (byte) expected.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String extensionOf(String filename) {

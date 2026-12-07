@@ -5,6 +5,16 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   base: '/admin/',
   plugins: [vue()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vue-vendor': ['vue', 'vue-router', 'pinia', 'axios'],
+          'element-plus': ['element-plus']
+        }
+      }
+    }
+  },
   server: {
     port: 5175,
     proxy: {

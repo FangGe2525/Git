@@ -36,9 +36,17 @@ app:
   jwt:
     # 生产环境必须通过 JWT_SECRET 环境变量覆盖，长度不少于 32 字节
     secret: ${JWT_SECRET:dev-only-secret-change-me-0123456789abcdef}
-    expire-minutes: ${JWT_EXPIRE_MINUTES:720}
+    expire-minutes: ${JWT_EXPIRE_MINUTES:480}
   upload:
     dir: ${UPLOAD_DIR:./data/uploads}
+  login:
+    # 同一 IP + 账号在窗口期内失败达到阈值后短暂锁定
+    max-failures: ${LOGIN_MAX_FAILURES:5}
+    window-minutes: ${LOGIN_WINDOW_MINUTES:10}
+    lock-minutes: ${LOGIN_LOCK_MINUTES:5}
+  register:
+    # 单 IP 每小时最多注册次数
+    max-per-hour: ${REGISTER_MAX_PER_HOUR:10}
   sms:
     # 短信兜底开关：默认关闭，只在日志里记录；接入服务商后置 true
     enabled: ${SMS_ENABLED:false}

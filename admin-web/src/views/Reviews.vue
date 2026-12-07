@@ -130,12 +130,13 @@ function onSearch() {
 }
 
 async function onFollowUp(row: any) {
-  const { value } = await ElMessageBox.prompt('记录本次回访结果（业主反馈、处理措施）', '客服回访', {
+  const result = await ElMessageBox.prompt('记录本次回访结果（业主反馈、处理措施）', '客服回访', {
     inputType: 'textarea',
     inputPlaceholder: '如：已电话致电业主致歉，安排师傅次日上门复检',
     inputValidator: (v: string) => (v && v.trim() ? true : '请填写回访内容')
-  })
-  await followUpReview(row.id, value.trim())
+  }).catch(() => null)
+  if (!result?.value) return
+  await followUpReview(row.id, result.value.trim())
   ElMessage.success('回访已记录')
   await Promise.all([load(), loadStats()])
 }
